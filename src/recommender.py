@@ -51,12 +51,17 @@ class Recommender:
 
 def load_songs(csv_path: str) -> List[Dict]:
     """Load song dictionaries from a CSV and convert numeric fields."""
+    numeric_fields = ("energy", "tempo_bpm", "valence", "danceability", "acousticness")
+    required_fields = {"id", "title", "artist", "genre", "mood", *numeric_fields}
     with open(csv_path, newline="", encoding="utf-8-sig") as catalog:
-        songs = list(csv.DictReader(catalog))
+        reader = csv.DictReader(catalog, strict=True)
+        if not required_fields.issubset(reader.fieldnames or ()):
+            raise ValueError("Catalog is missing required columns.")
+        songs = list(reader)
 
     for song in songs:
         song["id"] = int(song["id"])
-        for field in ("energy", "tempo_bpm", "valence", "danceability", "acousticness"):
+        for field in numeric_fields:
             song[field] = float(song[field])
     return songs
 

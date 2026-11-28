@@ -1,3 +1,1 @@
-pandas
-pytest
-streamlit
+# MoodMix and its tests use the Python 3.10+ standard library.

@@ -1,65 +1,79 @@
-"""Run the music recommender from the command line."""
+"""Run the MoodMix music recommender from the command line."""
 
 import argparse
+import csv
+import logging
 from pathlib import Path
 
-from .recommender import load_songs, recommend_songs
+from .recommender import load_songs
+from .workflow import ListeningRequest, recommend, validate_catalog
 
 
+LOGGER = logging.getLogger(__name__)
+CATALOG = Path(__file__).resolve().parents[1] / "data" / "songs.csv"
 PROFILES = {
-    "High-Energy Pop": {
-        "favorite_genre": "pop",
-        "favorite_mood": "happy",
-        "target_energy": 0.80,
-    },
-    "Chill Lofi": {
-        "favorite_genre": "lofi",
-        "favorite_mood": "chill",
-        "target_energy": 0.40,
-    },
-    "Intense Rock": {
-        "favorite_genre": "rock",
-        "favorite_mood": "intense",
-        "target_energy": 0.90,
-    },
-    "High-Energy Sad Pop": {
-        "favorite_genre": "pop",
-        "favorite_mood": "sad",
-        "target_energy": 0.90,
-    },
+    "High-Energy Pop": ListeningRequest("pop", "happy", 0.80),
+    "Chill Lofi": ListeningRequest("lofi", "chill", 0.40),
+    "Intense Rock": ListeningRequest("rock", "intense", 0.90),
+    "High-Energy Sad Pop": ListeningRequest("pop", "sad", 0.90),
 }
 
 
-def print_recommendations(user_prefs: dict, songs: list) -> None:
-    """Print the profile and its five highest-scoring tracks."""
-    recommendations = recommend_songs(user_prefs, songs, k=5)
+def print_recommendations(request: ListeningRequest, songs: list[dict]) -> None:
+    result = recommend(request, songs)
+    print(f"Request: {request.genre.strip()} / {request.mood.strip()} / energy {request.energy:.2f}")
+    print(f"Status: {result.status} ({result.exact_count}/{result.catalog_size} tracks meet all preferences)")
+    for note in result.notes:
+        print(note)
+    for rank, track in enumerate(result.tracks, start=1):
+        print(f"{rank}. {track.title} by {track.artist} - {track.score:.2f}/100")
+        print(f"   Score breakdown: {track.explanation}")
+        if track.tradeoffs:
+            print(f"   Tradeoffs: {'; '.join(track.tradeoffs)}")
 
-    print(
-        f"Profile: {user_prefs['favorite_genre']} / {user_prefs['favorite_mood']} / "
-        f"target energy {user_prefs['target_energy']:.2f}"
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--genre", help="Preferred genre, such as lofi or indie pop.")
+    parser.add_argument("--mood", help="Preferred track mood, such as chill or happy.")
+    parser.add_argument("--energy", type=float, help="Target energy on a 0 to 1 scale.")
+    parser.add_argument(
+        "--allow-alternatives", action="store_true",
+        help="Show labeled partial matches when no track meets all preferences.",
     )
-    print("\nTop recommendations:")
-    for rank, (song, score, explanation) in enumerate(recommendations, start=1):
-        print(f"{rank}. {song['title']} - Score: {score:.2f}")
-        print(f"   Because: {explanation}")
+    parser.add_argument("--evaluate", action="store_true", help="Run the four original evaluation profiles.")
+    parser.add_argument("--catalog", type=Path, default=CATALOG, help="Path to a catalog CSV.")
+    parser.add_argument("--verbose", action="store_true", help="Log match counts and result status to stderr.")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(levelname)s %(message)s")
 
+    preferences = (args.genre, args.mood, args.energy)
+    supplied = sum(value is not None for value in preferences)
+    if supplied not in (0, 3):
+        parser.error("--genre, --mood, and --energy must be supplied together.")
+    if args.evaluate and (supplied or args.allow_alternatives):
+        parser.error("--evaluate uses fixed profiles and cannot be combined with custom preferences or alternatives.")
 
-def main(evaluate: bool = False) -> None:
-    catalog_path = Path(__file__).resolve().parents[1] / "data" / "songs.csv"
-    songs = load_songs(catalog_path)
-    print(f"Loaded songs: {len(songs)}")
+    try:
+        songs = load_songs(args.catalog)
+        validate_catalog(songs)
+    except (OSError, csv.Error, KeyError, TypeError, ValueError) as error:
+        LOGGER.error("Could not load a valid catalog (%s). Check the path and CSV fields.", type(error).__name__)
+        return 2
 
-    if evaluate:
-        for name, user_prefs in PROFILES.items():
-            print(f"\n=== {name} ===")
-            print_recommendations(user_prefs, songs)
-    else:
-        print_recommendations(PROFILES["High-Energy Pop"], songs)
+    try:
+        if args.evaluate:
+            for name, request in PROFILES.items():
+                print(f"\n=== {name} ===")
+                print_recommendations(request, songs)
+        else:
+            genre, mood, energy = preferences if supplied else ("pop", "happy", 0.80)
+            print_recommendations(ListeningRequest(genre, mood, energy, args.allow_alternatives), songs)
+    except ValueError as error:
+        LOGGER.error("%s", error)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--evaluate", action="store_true", help="Run all four evaluation profiles."
-    )
-    main(evaluate=parser.parse_args().evaluate)
+    raise SystemExit(main())

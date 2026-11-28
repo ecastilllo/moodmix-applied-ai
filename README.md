@@ -1,140 +1,92 @@
-# 🎵 Music Recommender Simulation
+# MoodMix 2.0 · Applied AI Music Recommender
 
-## Project Summary
+MoodMix recommends tracks for a listener’s preferred genre, mood, and energy. It checks whether the ranked tracks meet the request, explains their scores, and lets the listener decide whether to see alternatives when the catalog comes up short.
 
-In this project you will build and explain a small music recommender system.
+## Original project
 
-Your goal is to:
+[Music Recommender Simulation (Module 3)](https://github.com/ecastilllo/ai110-module3show-musicrecommendersimulation-starter) was built to demonstrate content-based music recommendations. MoodMix 1.0 ranked 18 fictional tracks by mood, genre, and energy, explained each score, and compared its results across four sample profiles. It returned five tracks even when none matched the requested mood.
 
-- Represent songs and a user "taste profile" as data
-- Design a scoring rule that turns that data into recommendations
-- Evaluate what your system gets right and wrong
-- Reflect on how this mirrors real world AI recommenders
+## Architecture
 
-MoodMix 1.0 ranks a catalog of 18 fictional songs by how closely they match a preferred genre, mood, and energy level. The command-line output explains the score for each recommendation.
+The command-line interface loads the catalog and passes the listener’s preferences to the recommendation workflow. The original ranker scores catalog tracks. The new coverage check filters the ranked tracks before they reach the user and reports any mismatches when alternatives are enabled. Tests exercise both the workflow and the command-line entry point. [Mermaid architecture diagram](diagrams/architecture.md)
 
----
+## Setup
 
-## How The System Works
+1. Clone this repository and enter its folder.
 
-Streaming platforms use listening behavior and track attributes to predict what people may enjoy. Collaborative filtering looks for patterns across listeners, such as which tracks are often played by people with similar listening habits. Content-based filtering compares track attributes with a listener's preferences. For example, Spotify describes using listening history, relationships between tracks, and audio attributes to personalize playlists at scale. [Spotify Engineering](https://engineering.atspotify.com/2023/04/humans-machines-a-look-behind-spotifys-algotorial-playlists)
-
-The simulation uses content-based filtering to match songs to a listener's preferences.
-
-### Catalog and taste profile
-
-The catalog in `data/songs.csv` contains 18 tracks, including eight fictional tracks that add new genres and moods. Each `Song` uses `id`, `title`, and `artist` for identification and display. Scoring uses `genre`, `mood`, and `energy`. The CSV also records tempo, valence, danceability, and acousticness for future experiments.
-
-The example `UserProfile` is a dictionary for a listener who wants chill lofi near 0.40 energy:
-
-```python
-{
-    "favorite_genre": "lofi",
-    "favorite_mood": "chill",
-    "target_energy": 0.40,
-}
-```
-
-This profile distinguishes chill lofi from intense rock because the tracks differ in all three scoring features. With these settings, Midnight Coding scores 99.4 and Storm Runner scores 14.7. For a profile targeting intense rock at 0.90 energy, Storm Runner leads the catalog with 99.7. A single genre, mood, and energy target describes one listening context. A profile with multiple preferences could represent someone who likes both styles.
-
-### Algorithm recipe
-
-1. Load the song records and read the listener's profile and the requested number of recommendations, `k`.
-2. For each song, award 40 points for an exact mood match and 30 for an exact genre match. Each mismatch earns zero points for that feature.
-3. Add up to 30 energy points using `30 × (1 − abs(song_energy − target_energy))`. Song energy and the target both use a 0–1 scale. Equally close values earn the same points.
-4. Sort by total score from highest to lowest. Break exact score ties by ascending song ID and return the first `k` songs.
-
-**Weight choice.** The genre-first recipe from the assignment (2 for genre, 1 for mood, and up to 1 for energy) ranks Focus Flow (3.00) above Spacewalk Thoughts (1.88) for the chill lofi profile. The chosen mood-first recipe gives Spacewalk Thoughts 66.4 and Focus Flow 60.0. For this example, the requested chill mood matters most.
-
-### Data flow
-
-1. **Input** — Read the taste profile, the song catalog, and `k`.
-2. **Processing** — Compare each song with the profile and record its total score.
-3. **Output** — Sort the scored tracks and return the top `k`. For the example profile and `k = 3`, the expected order is 1. Midnight Coding (99.4), 2. Library Rain (98.5), 3. Spacewalk Thoughts (66.4).
-
-**Potential bias.** Exact labels can split tracks that feel similar, such as `chill` and `relaxed`. Giving mood the most weight can favor tracks labeled `chill` even when tracks with other labels match the listener's genre and energy more closely. Genres with more tracks in this small catalog also have more opportunities to appear in the top results.
-
----
-
-## Getting Started
-
-### Setup
-
-1. Create a virtual environment (optional but recommended):
-
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
+   ```sh
+   git clone https://github.com/ecastilllo/moodmix-applied-ai.git
+   cd moodmix-applied-ai
    ```
 
-2. Install dependencies
+2. Make sure Python 3.10 or later is available. The application and tests use the Python standard library.
 
-```bash
-pip install -r requirements.txt
-```
+   ```sh
+   python --version
+   ```
 
-3. Run the app:
+3. Run the default profile or view the available options.
 
-```bash
-python -m src.main
-```
+   ```sh
+   python -m src.main
+   python -m src.main --help
+   ```
 
-### Running Tests
+Use `py` in place of `python` if you use the Windows Python launcher. For a custom request, provide `--genre`, `--mood`, and `--energy` together. Energy ranges from 0 to 1. Use `--verbose` to log the decision status and counts to standard error.
 
-Run the starter tests with:
+## Sample interactions
 
-```bash
-pytest
-```
-
-You can add more tests in `tests/test_recommender.py`.
-
----
-
-## Sample Recommendation Output
-
-Run `python -m src.main` from the project directory to see the default pop/happy profile's recommendations.
+**Chill lofi with two catalog matches**
 
 ```text
-Loaded songs: 18
-Profile: pop / happy / target energy 0.80
-
-Top recommendations:
-1. Sunrise City - Score: 99.40
-   Because: Mood match (happy, +40.00); Genre match (pop, +30.00); Energy similarity (0.82 vs target 0.80, +29.40)
-2. Rooftop Lights - Score: 68.80
-   Because: Mood match (happy, +40.00); Energy similarity (0.76 vs target 0.80, +28.80)
-3. Gym Hero - Score: 56.10
-   Because: Genre match (pop, +30.00); Energy similarity (0.93 vs target 0.80, +26.10)
-4. Night Drive Loop - Score: 28.50
-   Because: Energy similarity (0.75 vs target 0.80, +28.50)
-5. City in Motion - Score: 27.90
-   Because: Energy similarity (0.73 vs target 0.80, +27.90)
+$ python -m src.main --genre lofi --mood chill --energy 0.40
+Request: lofi / chill / energy 0.40
+Status: matched (2/18 tracks meet all preferences)
+1. Midnight Coding by LoRoom - 99.40/100
+   Score breakdown: Mood match (chill, +40.00); Genre match (lofi, +30.00); Energy similarity (0.42 vs target 0.40, +29.40)
+2. Library Rain by Paper Lanterns - 98.50/100
+   Score breakdown: Mood match (chill, +40.00); Genre match (lofi, +30.00); Energy similarity (0.35 vs target 0.40, +28.50)
 ```
 
----
+**High-energy sad pop with a catalog gap**
 
-## Experiments You Tried
+```text
+$ python -m src.main --genre pop --mood sad --energy 0.90
+Request: pop / sad / energy 0.90
+Status: no_match (0/18 tracks meet all preferences)
+Interpreted mood 'sad' as 'melancholic'.
+No tracks meet all preferences. Use --allow-alternatives to see partial matches.
+```
 
-Run `python -m src.main --evaluate` to see the top five results for all four test profiles. The model card records the terminal output, profile comparisons, and what happened when the energy weight doubled and the genre bonus was halved. [Evaluation results](model_card.md#7-evaluation)
+**The same request with alternatives enabled** (output excerpt)
 
----
+```text
+$ python -m src.main --genre pop --mood sad --energy 0.90 --allow-alternatives
+Request: pop / sad / energy 0.90
+Status: alternatives (0/18 tracks meet all preferences)
+Interpreted mood 'sad' as 'melancholic'.
+No tracks meet all preferences. Alternatives with the requested mood appear first.
+1. Low Lantern by Dusk Assembly - 56.50/100
+   Score breakdown: Mood match (melancholic, +40.00); Energy similarity (0.45 vs target 0.90, +16.50)
+   Tradeoffs: genre trip hop instead of pop; energy gap 0.45 exceeds 0.20
+```
 
-## Limitations and Risks
+## Design decisions
 
-Summarize some limitations of your recommender.
+- **Retain explainable scoring.** The ranker awards 40 points for mood, 30 for genre, and up to 30 for energy similarity. Song ID breaks score ties. A score measures fit under these rules.
+- **Verify the request after ranking.** A track must match the genre and resolved mood and be within 0.20 of the requested energy. This threshold is a project design choice. Stricter filtering often yields shorter lists.
+- **Disclose mood aliases and fallback.** The workflow uses a small, explicit alias list when the original label is absent and the mapped label exists. If there are no full matches, opt-in alternatives favor the resolved mood first and use the original score within each group. Every alternative lists its mismatches.
+- **Keep requests local.** The CLI reads a local CSV, validates the catalog and preferences, and reports input errors without a traceback. Its optional decision logs contain counts and status. There is no account, API key, or listening history.
 
-Examples:
+## Testing summary
 
-- It only works on a tiny catalog
-- It does not understand lyrics or language
-- It might over favor one genre or mood
+```sh
+python -m unittest discover -s tests -v
+python -m src.main --evaluate
+```
 
-You will go deeper on this in your model card.
-
----
+All **14 automated tests** passed on Python 3.12, including command-line tests for invalid input and unreadable catalogs. The four original profiles returned **1, 2, 1, and 0** full matches. Initially, sorting alternatives only by score still put Gym Hero ahead of the mood match for sad pop. The revised fallback ordering surfaces the mood match and discloses the genre and energy gaps. The suite validates the documented behavior on the supplied catalog and constructed cases. [Evaluation and responsible-AI reflection](model_card.md)
 
 ## Reflection
 
-The model card explains what I learned about scoring, how I used AI during development, and what I would test next. [Personal reflection](model_card.md#9-personal-reflection)
+The original ranking experiment showed how a convincing score can hide a failed preference. Adding a separate coverage decision made the result easier to test and gave the listener a way to decide which compromises were acceptable.
